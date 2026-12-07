@@ -1,0 +1,15 @@
+{
+  "name": "afk-adminmenu",
+  "version": "1.0.0",
+  "author": "AFK Workshop",
+  "description": "Standalone multi-language admin menu (F6): no-clip, moderation, world control, reports, bans, staff roles, logs",
+  "mafiahub": {
+    "exports": ["admin"],
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": [
+      "client/main.js", "ui/index.html", "ui/app.js", "ui/style.css", "ui/overlay.html", "ui/Cinzel-Variable.ttf",
+      "ui/lang/en.js", "ui/lang/tr.js", "ui/lang/de.js", "ui/lang/fr.js", "ui/lang/es.js", "ui/lang/ru.js"
+    ]
+  }
+}
