@@ -51,7 +51,7 @@ It runs on its own: no other resource is required.
 - Searchable action log and optional Discord webhook
 
 **Interface**
-- English, Türkçe, Deutsch, Français, Español, Русский. Each player picks their own
+- English, Türkçe, Deutsch, Français, Español, Русский, ไทย. Each player picks their own
 - Global search for players, pages and actions
 - Torn-edge panels, diamond-framed powers and a clickable day curve for the time
 - Accent colour, menu size and background opacity
@@ -64,7 +64,7 @@ It runs on its own: no other resource is required.
 
 ## Install
 
-1. Download `afk-adminmenu-1.1.0.zip` from [Releases](../../releases) and extract it into `resources/`. The folder must be named `afk-adminmenu`.
+1. Download `afk-adminmenu-1.1.1.zip` from [Releases](../../releases) and extract it into `resources/`. The folder must be named `afk-adminmenu`.
 2. Start the server and join it, then make yourself owner from the **server console**:
 
        aam owner <player id or accountId>
@@ -86,7 +86,7 @@ It runs on its own: no other resource is required.
 
 `data/afk-adminmenu.json` is created on first start. Edit it and restart the resource.
 
-- `language`: default language (`en`, `tr`, `de`, `fr`, `es`, `ru`)
+- `language`: default language (`en`, `tr`, `de`, `fr`, `es`, `ru`, `th`)
 - `keys`, `commands`: change them if another resource uses the same ones
 - `roles`: name, level and permissions. Staff can only act on players with a lower level. `*` means everything
 - `noclip`: speed (cm/s), transparency effect, hide from others, land on ground
