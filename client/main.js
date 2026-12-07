@@ -19,7 +19,7 @@ function pencere(url, z) {
   w.yolla = (n, d) => { if (!w.ac()) return; if (w.hazir) Web.emit(w.id, n, d); else if (w.kuyruk.length < 50) w.kuyruk.push([n, d]); };
   return w;
 }
-const menu = pencere("index.html", 160), kat = pencere("overlay.html", 140);
+const menu = pencere("index.html", 160), kat = pencere("overlay.html", 170);
 const katman = (n, d) => { if (!kat.ac()) return; if (!kat.acik) { kat.acik = true; Web.showView(kat.id); } kat.yolla(n, d); };
 let acik = false;
 function menuAc() { if (acik || !menu.ac()) return; acik = true; Game.lockControls(true); Web.showView(menu.id); Web.focusView(menu.id, true); menu.yolla("open", {}); }
@@ -49,6 +49,12 @@ Events.on("aam:res", (p) => { const d = parse(p); if (d.seq && menu.id >= 0) men
 Events.on("aam:toast", (p) => katman("toast", parse(p)));
 Events.on("aam:big", (p) => katman("big", parse(p)));
 Events.on("aam:jail", (p) => katman("jail", parse(p)));
+Events.on("aam:spells", (p) => { const d = parse(p); dene(() => Spells.setPolicy(d.on || [], -1, d.off || [])); }); // yalnizca hmp-spells yoksa gelir
+
+// ---- boyut: oyunun kamerasi beden buyuklugunu bilmez, uzaklik olceklenir ----
+let boy = 1;
+Events.on("aam:scale", (p) => { const n = Number(parse(p).v) || 1; if (n === boy) return; boy = n; dene(() => Camera.setDistanceScale(Math.min(4, Math.max(0.5, n)))); });
+const yari = () => 95 * Math.max(0.3, dene(() => LocalPlayer.getScale(), 1) || 1); // ayaktan govde ortasina
 
 // ---- govde: noclip ve izleme ayni hazirligi kullanir ----
 // suspendGravity bilerek yok: oyun dusus sirasinda 0 yercekimini saklayip sonraki ziplamada geri yukluyor, oyuncu goge cikiyordu.
@@ -71,7 +77,7 @@ function zemin(k) {
 }
 function birak(k, yereKoy) {
   const z = k ? zemin(k) : null, fark = z == null ? 0 : k.z - z;
-  if (z != null && (yereKoy || fark > 800 || fark < 95)) dene(() => LocalPlayer.setPosition(k.x, k.y, z + 95)); // 8 m ustunden dusurmez
+  if (z != null && (yereKoy || fark > 800 || fark < yari())) dene(() => LocalPlayer.setPosition(k.x, k.y, z + yari())); // 8 m ustunden dusurmez
   dene(() => LocalPlayer.clearVelocity()); dene(() => LocalPlayer.resetFall()); // carpisma acilmadan once
   dene(() => LocalPlayer.setCollision(true)); govde(false);
 }
@@ -168,7 +174,7 @@ Events.on("aam:esp", (p) => {
   E = d.l; if (!espZaman) espZaman = setInterval(espCiz, 33);
 });
 function espCiz() {
-  if (!E) return; const ben = S ? S.pos : N ? N.pos : dene(() => LocalPlayer.getPosition(), null); if (!ben) return;
+  if (!E) return; if (acik) return katman("esp", { l: [] }); const ben = S ? S.pos : N ? N.pos : dene(() => LocalPlayer.getPosition(), null); if (!ben) return;
   const l = [];
   for (const q of E) {
     const b = dene(() => LocalPlayer.getBonePosition("head", q.id), null), k = b ? { x: b.x, y: b.y, z: b.z + 35 } : { x: q.x, y: q.y, z: q.z + 110 }, s = dene(() => Camera.worldToScreen(k), null);
@@ -185,6 +191,7 @@ Events.on("resourceStop", (n) => {
   if (n && n !== "afk-adminmenu") return;
   menuKapat(); noclipKapat(true); izleKapat(null); clearInterval(espZaman); if (beklet) { clearInterval(beklet); birak(null); }
   if (donuk) dene(() => LocalPlayer.restorePlayerInput());
+  if (boy !== 1) dene(() => Camera.setDistanceScale(1));
 });
 Events.emitServer("aam:hello", "{}");
 // rutbe koprusu (hmp-admin) hesap acildiktan sonra belli olur

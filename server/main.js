@@ -1,6 +1,6 @@
 // afk-adminmenu sunucu: yetki, tum islemler, ban/uyari/rapor kaydi. Istemciden gelen her istek burada yeniden denetlenir.
 const fs = require("fs"), path = require("path");
-const VARSAYILAN = require("./config.js");
+const VARSAYILAN = require("./config.js"), BUYU = require("./spells.js"), IKON = require("./icons.json");
 const DATA = path.resolve(process.cwd(), "data"), F = (n) => path.join(DATA, n);
 const AYAR = F("afk-adminmenu.json"), KAYIT = F("afk-adminmenu-state.json"), LOG = F("afk-adminmenu-log.jsonl");
 const TAG = "[afk-adminmenu] ";
@@ -16,10 +16,14 @@ function oku(f) {
 }
 function yaz(f, d) { try { fs.writeFileSync(f + ".tmp", JSON.stringify(d, null, 2)); fs.renameSync(f + ".tmp", f); } catch (e) { console.error(TAG + "write failed: " + e.message); } }
 try { fs.mkdirSync(DATA, { recursive: true }); } catch (_) {}
-const yeniKurulum = !fs.existsSync(AYAR), C = Object.assign({}, VARSAYILAN, oku(AYAR) || {});
+const yeniKurulum = !fs.existsSync(AYAR), eskiAyar = oku(AYAR), C = Object.assign({}, VARSAYILAN, eskiAyar || {});
 for (const k of ["keys", "commands", "noclip", "jail"]) C[k] = Object.assign({}, VARSAYILAN[k], C[k]);
 if (yeniKurulum) yaz(AYAR, C);
-const D = Object.assign({ staff: {}, bans: [], warns: {}, notes: {}, recent: {}, mutes: {}, jails: {}, reports: [], seq: 1, locked: false }, oku(KAYIT) || {});
+else if (eskiAyar && !(eskiAyar.version >= 2)) { // 1.1: esya verebilen rutbe buyu de verebilir
+  for (const r of Object.values(C.roles)) if (r.perms.includes("items") && !r.perms.includes("spells")) r.perms = r.perms.concat("spells");
+  C.version = 2; yaz(AYAR, C);
+}
+const D = Object.assign({ staff: {}, bans: [], warns: {}, notes: {}, recent: {}, mutes: {}, jails: {}, spells: {}, reports: [], seq: 1, locked: false }, oku(KAYIT) || {});
 let kirli = null;
 function hemenKaydet() { if (kirli) clearTimeout(kirli); kirli = null; yaz(KAYIT, D); }
 function kaydet() { if (!kirli) kirli = setTimeout(hemenKaydet, 500); }
@@ -90,21 +94,41 @@ function loglar(ara) {
 function uygula(p) { // dokunulmazlik ve gorunurluk birkac sebepten acik olabilir, tek yerde toplanir
   const s = ot(p), izle = s.spec != null;
   try { p.setInvulnerable(s.god || s.noclip || izle); } catch (_) {}
-  try { p.setVisible(!(s.gizli || izle || (s.noclip && C.noclip.hideFromOthers))); } catch (_) {}
+  gorunurluk(p);
 }
+const gizliMi = (p) => { const s = ot(p); return s.gizli || s.spec != null || !!s.inis || (s.noclip && C.noclip.hideFromOthers); };
+// Gizliyken hem genel gorunurluk hem her oyuncu icin ayri ayri kapatilir; baska bir script acarsa zamanlayici geri kapatir.
+function gorunurluk(p) {
+  const g = gizliMi(p), s = ot(p);
+  if (!g && !s.gizlendi) return;
+  if (g) {
+    if (!s.form) { const f = dene(() => p.getAnimalForm(), null); if (f) { s.form = { species: f.species, look: f.look, size: f.size, color: f.color, gender: f.gender }; dene(() => p.setAnimalForm(null)); } } // hayvan ayri bir govdedir
+    if (!s.gizlendi || dene(() => p.isVisible(), false)) dene(() => p.setVisible(false));
+    for (const q of hepsi()) if (q.id !== p.id && (!s.gizlendi || dene(() => p.isVisibleFor(q), false))) dene(() => p.setVisibleFor(q, false));
+    s.gizlendi = true; return;
+  }
+  s.gizlendi = false;
+  for (const q of hepsi()) if (q.id !== p.id) dene(() => p.setVisibleFor(q, null));
+  dene(() => p.setVisible(true));
+  if (s.form) { const f = s.form; s.form = null; dene(() => p.setAnimalForm(f)); boyut(p); }
+}
+// Kamera istemcide bedene gore uzaklasir. Hayvan biciminde oyun kendi uzakligini kullanir.
+function boyut(p) { send(p, "scale", { v: dene(() => p.getAnimalForm(), null) ? 1 : ot(p).boy || 1 }); }
 function efekt(p, ac) { try { p.setSkinFx((ac && C.noclip.effect) || ot(p).skin || null); } catch (_) {} }
 function noclip(p, ac) {
   const s = ot(p); if (s.noclip === ac) return;
   if (ac && (s.frozen || D.jails[p.accountId])) throw hata("e_frozen");
   if (ac && s.spec != null) izleme(p, null);
-  s.noclip = ac; efekt(p, ac); send(p, "noclip", Object.assign({}, C.noclip, { on: ac }));
-  if (ac) uygula(p); else setTimeout(() => { if (bul(p.id)) uygula(p); }, 3000); // inis bitene kadar koruma surer
+  const gizliydi = gizliMi(p); s.noclip = ac; s.inis = !ac && gizliydi;
+  if (ac) uygula(p); // once gizlen, sonra saydamlas
+  efekt(p, ac); send(p, "noclip", Object.assign({}, C.noclip, { on: ac }));
+  if (!ac) setTimeout(() => { if (bul(p.id) !== p) return; s.inis = false; uygula(p); }, 3000); // inis bitene kadar koruma ve gizlilik surer
 }
 function izleme(p, t) {
   const s = ot(p);
   if (!t) {
-    if (s.spec == null) return; s.spec = null; send(p, "spec", { on: false, back: s.specGeri }); s.specGeri = null;
-    setTimeout(() => { if (bul(p.id)) uygula(p); }, 3000); return;
+    if (s.spec == null) return; s.spec = null; s.inis = true; send(p, "spec", { on: false, back: s.specGeri }); s.specGeri = null;
+    setTimeout(() => { if (bul(p.id) !== p) return; s.inis = false; uygula(p); }, 3000); return;
   }
   if (s.noclip) noclip(p, false);
   if (s.spec == null) s.specGeri = konum(p);
@@ -158,18 +182,71 @@ const DUNYA = {
 };
 for (const h of HANE) DUNYA["room" + h] = (v) => World.setCommonRoomEntrance(h, secim(v, ["game", "open", "closed"]));
 
+// ---- gorseller: icons.json yalnizca adres tutar. Menu once siteden yukler, olmazsa sunucu indirip yollar ----
+const GORSEL = new Set([IKON.gear, IKON.items, IKON.spells, IKON.beasts].flatMap((x) => Object.values(x)).concat("tools/wy_crystal_ball household/wy_wizarding_photograph writing/wy_sealed_envelope tools/wy_wand tools/wy_floo_powder tools/wy_orrery household/wy_supply_crate books/wy_standard_book_of_spells books/wy_daily_prophet tools/UI_T_DungeonKey household/wy_trophy_cup books/wy_wandering_wizards_journal tools/wy_enchanted_compass tools/wy_omnioculars".split(" "))), gorselBellek = new Map();
+async function gorsel(y) {
+  if (!C.icons || !GORSEL.has(y)) return "";
+  if (gorselBellek.has(y)) return gorselBellek.get(y);
+  const is = (async () => {
+    let b = null; try { b = fs.readFileSync(path.resolve(process.cwd(), "resources/afk-oyunikon/oyun", y + ".webp")); } catch (_) {}
+    if (!b) { const r = await fetch(C.icons + y + ".webp", { signal: AbortSignal.timeout(8000) }); if (!r.ok) return ""; b = Buffer.from(await r.arrayBuffer()); }
+    return b.length && b.length < 300000 ? "data:image/webp;base64," + b.toString("base64") : "";
+  })().catch(() => { gorselBellek.delete(y); return ""; });
+  if (gorselBellek.size > 600) gorselBellek.delete(gorselBellek.keys().next().value);
+  gorselBellek.set(y, is); return is;
+}
+
 // ---- esyalar ----
+const giysi = (id) => { const m = /^(Outfit|Back|Head|Hand|Neck|Face)_(\d+)_(\w+)$/.exec(id); return m && { slot: m[1], no: Number(m[2]), q: m[3], icon: IKON.gear[m[1] + "_" + m[2]] || "" }; };
+const AD = { AMFillPotion: "Focus Potion", AutoDamagePotion: "Thunderbrew", WoundCleaning: "Wiggenweld Potion", Edurus: "Edurus Potion", Maxima: "Maxima Potion", InvisibilityPotion: "Invisibility Potion", FelixFelicis: "Felix Felicis", CaptureDevice: "Nab-Sack" };
+const SLOT = { Outfit: "Outfit", Back: "Cloak", Head: "Hat", Hand: "Gloves", Neck: "Scarf", Face: "Glasses" };
+function esyaYap(x, nat) { // oyunun esyasina gorsel, giysiye anlasilir ad
+  const g = nat && x.kind === "gear" ? giysi(nat) : null;
+  if (g) return Object.assign(x, { name: SLOT[g.slot] + " " + g.no + " " + g.q, slot: g.slot, no: g.no, q: g.q, type: g.slot, icon: g.icon });
+  const i = nat && IKON.items[nat]; if (i) x.icon = i; else if (/hmp-inventory\/dist\/icons/.test(x.icon)) x.icon = ""; return x;
+}
 let katalog = null;
 function esyalar() {
   const I = mod("hmp-inventory");
   if (katalog && Date.now() - katalog.an < 60000) return katalog.l;
-  const l = I ? I.items.list().map((d) => ({ id: d.name, name: d.label || d.name, icon: d.icon || "" })) : InventoryCatalog.list({ inventoryable: true }).map((d) => ({ id: d.itemId, name: d.itemId.replace(/_/g, " "), icon: "" }));
+  const l = I ? I.items.list().map((d) => esyaYap({ id: d.name, name: d.label || d.name, icon: d.icon || "", kind: d.native ? d.kind : "custom", type: d.category || "" }, d.nativeId)) : InventoryCatalog.list({ inventoryable: true }).map((d) => esyaYap({ id: d.itemId, name: AD[d.itemId] || d.itemId.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"), icon: "", kind: d.kind || "item", type: String(d.itemType || "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2") }, d.itemId));
+  for (const x of l) x.ara = (x.id + " " + x.name + " " + x.type).toLowerCase();
+  l.sort((a, b) => (a.slot ? 1 : 0) - (b.slot ? 1 : 0) || String(a.slot || "").localeCompare(b.slot || "") || (a.no || 0) - (b.no || 0) || String(a.name).localeCompare(String(b.name)));
   if (l.length) katalog = { an: Date.now(), l };
   return l;
 }
 function esyaVer(t, id, n) {
   const I = mod("hmp-inventory"); if (I) return I.inventory.add(t, id, n);
   return new Promise((ok, no) => t.inventory.give(id, n, {}, (e) => (e ? no(hata("e_item")) : ok())));
+}
+
+// ---- buyuler: hmp-spells varsa karaktere, yoksa hesaba kaydedilir ----
+const buyuSira = new Map();
+function buyuler() {
+  const H = mod("hmp-spells"), l = BUYU.slice(), var_ = new Set(l.map((x) => x.id.toLowerCase()));
+  const ek = H ? H.catalog.list().map((x) => ({ id: x.lockId, name: x.name })) : dene(() => Spells.list(), []).map((x) => ({ id: x.lockId || "Spell_" + x.id, name: x.name || x.id }));
+  for (const x of ek) if (!var_.has(x.id.toLowerCase())) { var_.add(x.id.toLowerCase()); l.push({ id: x.id, name: x.name, cat: "custom" }); }
+  return l;
+}
+async function buyuListe(t) {
+  const H = mod("hmp-spells"), acik = new Set(H ? await H.grants.list(t) : (D.spells[t.accountId] || { on: [] }).on), kural = new Set();
+  if (H) { try { for (const x of (await H.policy.resolve(t)).policy.unlockSpells) if (!acik.has(x)) kural.add(x); } catch (_) {} }
+  return buyuler().map((x) => ({ id: x.id, name: x.name, cat: x.cat, icon: IKON.spells[x.id] || "", on: acik.has(x.id), rule: kural.has(x.id) }));
+}
+function buyuYolla(t) { const b = D.spells[t.accountId]; if (b && !mod("hmp-spells")) send(t, "spells", b); }
+async function buyuYaz(p, t, id, ac) {
+  const H = mod("hmp-spells"), l = buyuler(), kim = id === "*" ? l.filter((x) => !ac || x.cat !== "other") : l.filter((x) => x.id === id); if (!kim.length) throw hata("e_value");
+  if (H) {
+    const c = { resource: "afk-adminmenu", actor: p, reason: "admin menu" };
+    if (id === "*" && !ac) await H.grants.clear(t, c); else for (const x of kim) await H.grants[ac ? "grant" : "revoke"](t, x.id, c);
+    return;
+  }
+  const b = D.spells[t.accountId] || (D.spells[t.accountId] = { on: [], off: [] }), k = new Set(kim.map((x) => x.id)), eski = b.on;
+  b.on = eski.filter((x) => !k.has(x)).concat(ac ? [...k] : []); b.off = b.off.filter((x) => !k.has(x)).concat(ac ? [] : eski.filter((x) => k.has(x)));
+  kaydet(); buyuYolla(t);
+}
+function buyuVer(p, t, id, ac) { // ayni oyuncunun istekleri sirayla islenir
+  const is = (buyuSira.get(t.id) || Promise.resolve()).catch(() => {}).then(() => buyuYaz(p, t, id, ac)); buyuSira.set(t.id, is); return is;
 }
 
 // ---- cagrilan canlilar ----
@@ -182,7 +259,7 @@ function onune(p, m, yan) { const k = konum(p), y = yon(p) * Math.PI / 180; retu
 const dene = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (_) { return d; } };
 function durum(p) {
   const s = ot(p), v = dene(() => Pvp.getVitals(p.id), null);
-  return { hp: v ? Math.round(v.hp) : null, max: v ? Math.round(v.max) : null, level: v ? v.level : null, dead: dene(() => p.isDead(), false), house: dene(() => p.house, ""), god: s.god, hidden: s.gizli, noclip: s.noclip, frozen: s.frozen, muted: susuk(p), jailed: !!D.jails[p.accountId], warns: (D.warns[p.accountId] || []).length };
+  return { hp: v ? Math.round(v.hp) : null, max: v ? Math.round(v.max) : null, level: v ? v.level : null, dead: dene(() => p.isDead(), false), house: dene(() => p.house, ""), god: s.god, hidden: s.gizli, noclip: s.noclip, frozen: s.frozen, scale: s.boy || 1, form: (dene(() => p.getAnimalForm(), null) || s.form || {}).species || "", skin: s.skin || "", damage: s.hasar == null ? 1 : s.hasar, broom: s.supurge || 1, muted: susuk(p), jailed: !!D.jails[p.accountId], warns: (D.warns[p.accountId] || []).length };
 }
 function yer(id) { const k = C.locations.find((q) => q.id === id); if (!k) throw hata("e_value"); return k; }
 function rapor(id) { const x = D.reports.find((q) => q.id === Number(id)); if (!x) throw hata("e_value"); return x; }
@@ -238,14 +315,14 @@ const ISLEM = {
   }],
   ragdoll: ["fun", 2, ({ t }) => { t.setRagdoll(true); setTimeout(() => { try { t.setRagdoll(false); } catch (_) {} }, 3000); }],
   slap: ["fun", 2, ({ t }) => { const a = Math.random() * 6.28; t.launch(Math.cos(a) * 450, Math.sin(a) * 450, 500, { overrideXY: true, overrideZ: true }); }],
-  scale: ["fun", 2, ({ t, v }) => t.setScale(sayi(v.value, 0.3, 3, 1), "visual")],
-  form: ["fun", 2, ({ t, v }) => t.setAnimalForm(v.value ? { species: secim(v.value, C.forms) } : null)],
+  scale: ["fun", 2, ({ t, v }) => { const n = sayi(v.value, 0.3, 3, 1); t.setScale(n, "full"); ot(t).boy = n; boyut(t); }], // full: kapsul de buyur, kamera ve isabet bedene uyar
+  form: ["fun", 2, ({ t, v }) => { const f = v.value ? { species: secim(v.value, bicimler()) } : null; if (ot(t).gizlendi) ot(t).form = f; else t.setAnimalForm(f); boyut(t); }],
   skin: ["fun", 2, ({ t, v }) => { ot(t).skin = v.value ? secim(v.value, C.skinEffects) : null; efekt(t, ot(t).noclip); }],
-  look: ["heal", 2, ({ t }) => { ot(t).skin = null; efekt(t, ot(t).noclip); t.setAnimalForm(null); const g = t.getLook(); if (g) setTimeout(() => { try { t.setLook(g, () => {}); } catch (_) {} }, 500); }],
+  look: ["heal", 2, ({ t }) => { ot(t).skin = null; efekt(t, ot(t).noclip); ot(t).form = null; t.setAnimalForm(null); t.setScale(1, "full"); ot(t).boy = 1; boyut(t); const g = t.getLook(); if (g) setTimeout(() => { try { t.setLook(g, () => {}); } catch (_) {} }, 500); }],
   house: ["stats", 2, async ({ p, t, v }) => { const h = secim(v.value, HANE), H = mod("hmp-houses"); if (H && H.membership) await H.membership.set(t, h.toLowerCase(), { resource: "afk-adminmenu", actor: p, reason: "Admin menu" }); else t.house = h; }],
   maxhp: ["stats", 2, ({ t, v }) => t.setMaxHealth(Number(v.value) ? sayi(v.value, 10, 100000, 100) : null)],
-  damage: ["stats", 2, ({ t, v }) => t.setDamageGivenMultiplier(sayi(v.value, 0, 20, 1))],
-  broom: ["stats", 2, ({ t, v }) => t.setBroomSpeedMultiplier(sayi(v.value, 0.25, 3, 1))],
+  damage: ["stats", 2, ({ t, v }) => { const n = sayi(v.value, 0, 20, 1); t.setDamageGivenMultiplier(n); ot(t).hasar = n; }],
+  broom: ["stats", 2, ({ t, v }) => { const n = sayi(v.value, 0.25, 3, 1); t.setBroomSpeedMultiplier(n); ot(t).supurge = n; }],
   // kendin
   noclip: ["noclip", 0, ({ p, v }) => { noclip(p, v.on === undefined ? !ot(p).noclip : v.on === true); return { on: ot(p).noclip, log: ot(p).noclip ? "on" : "off" }; }],
   esp: ["esp", 0, ({ p, v }) => { ot(p).esp = v.on === true; if (!ot(p).esp) send(p, "esp", { on: false }); }],
@@ -255,6 +332,7 @@ const ISLEM = {
     if (v.effect !== undefined) C.noclip.effect = secim(v.effect, ["", "Disillusionment", "InvisibilityPotion", "InvisibilityCharacter", "Outline", "Glow"]);
     yaz(AYAR, C); for (const q of hepsi()) if (ot(q).noclip) { uygula(q); efekt(q, true); send(q, "ncset", { landOnGround: C.noclip.landOnGround }); }
   }],
+  icons: ["view", 0, async ({ v }) => { const l = (Array.isArray(v.l) ? v.l : []).slice(0, 6).map(String), o = {}; await Promise.all(l.map(async (y) => { o[y] = await gorsel(y); })); return { o }; }],
   // isinlanma
   tp: ["teleport", 0, ({ p, v }) => { const k = { x: sayi(v.x, -5e6, 5e6, NaN), y: sayi(v.y, -5e6, 5e6, NaN), z: sayi(v.z, -5e6, 5e6, NaN) }; if (Object.values(k).some(Number.isNaN)) throw hata("e_value"); isinla(p, k, { ham: !v.snap }); }],
   back: ["teleport", 0, ({ p }) => { const g = ot(p).geri; if (!g) throw hata("e_noback"); isinla(p, g, { ham: true }); }],
@@ -281,10 +359,15 @@ const ISLEM = {
   }],
   clean: ["spawn", 0, () => { const l = cagri.splice(0); for (const c of l) { try { c.e.destroy(); } catch (_) {} } return { log: String(l.length) }; }],
   // esya
-  items: ["items", 0, ({ v }) => { const q = metin(v.q, 60).toLowerCase(), l = esyalar().filter((x) => !q || x.id.toLowerCase().includes(q) || String(x.name).toLowerCase().includes(q)); return { total: l.length, list: l.slice(0, 60) }; }],
-  give: ["items", 1, async ({ t, v }) => { const e = esyalar().find((x) => x.id === v.id); if (!e) throw hata("e_item"); const n = Math.trunc(sayi(v.count, 1, 9999, 1)); await esyaVer(t, e.id, n); return { log: n + "x " + e.id }; }],
+  items: ["items", 0, ({ v }) => {
+    const q = metin(v.q, 60).toLowerCase(), hep = esyalar(), tl = v.kind ? hep.filter((x) => x.kind === v.kind) : hep, l = tl.filter((x) => (!v.type || x.type === v.type) && (!q || x.ara.includes(q))), b = Math.trunc(sayi(v.from, 0, 1e6, 0));
+    return { total: l.length, from: b, list: l.slice(b, b + 80).map((x) => ({ id: x.id, name: x.name, icon: x.icon, kind: x.kind, type: x.type, no: x.no, q: x.q })), kinds: [...new Set(hep.map((x) => x.kind))], types: [...new Set(tl.map((x) => x.type))].filter(Boolean).sort() };
+  }],
+  spells: ["spells", 1, async ({ t }) => ({ id: t.id, list: await buyuListe(t) })],
+  spell: ["spells", 2, async ({ p, t, v }) => { const ac = v.on === true, x = buyuler().find((q) => q.id === v.id); await buyuVer(p, t, metin(v.id, 80), ac); send(t, "toast", { tone: ac ? "ok" : "warn", k: ac ? "spell_got" : "spell_lost", text: x ? x.name : "" }); return { id: t.id, list: await buyuListe(t), log: (ac ? "+ " : "- ") + (x ? x.name : "*") }; }],
+  give: ["items", 1, async ({ p, t, v }) => { const e = esyalar().find((x) => x.id === v.id); if (!e) throw hata("e_item"); const n = Math.trunc(sayi(v.count, 1, 9999, 1)); await esyaVer(t, e.id, n); if (t.id !== p.id) send(t, "toast", { tone: "ok", k: "item_got", text: n + "x " + (e.name || e.id) }); return { log: n + "x " + e.id }; }],
   // sunucu
-  announce: ["announce", 0, ({ p, v }) => { const m = dolu(v.text, 300); for (const q of hepsi()) send(q, "big", { k: "announcement", text: m, by: v.sign ? ad(p) : "", tone: "info" }); return { log: m }; }],
+  announce: ["announce", 0, ({ p, v }) => { const m = dolu(v.text, 300); for (const q of hepsi()) send(q, "big", { k: "announcement", text: m, by: v.sign ? ad(p) : "", tone: v.tone === "warn" ? "warn" : "info" }); return { log: m }; }],
   healall: ["server", 0, () => { for (const q of hepsi()) { try { if (!q.isDead()) q.setHealth("max"); } catch (_) {} } }],
   bringall: ["server", 0, async ({ p, r }) => { let i = 0; for (const q of hepsi()) if (q.id !== p.id && seviye(await rol(q)) < seviye(r)) { isinla(q, onune(p, 200 + 120 * Math.floor(i / 5), (i % 5 - 2) * 120), { world: p.virtualWorld }); i++; } return { log: String(i) }; }],
   lock: ["server", 0, ({ v }) => { D.locked = v.on === true; hemenKaydet(); return { log: D.locked ? "on" : "off" }; }],
@@ -312,7 +395,9 @@ const ISLEM = {
   }],
   logs: ["logs", 0, ({ v }) => ({ list: loglar(v.q) })]
 };
-const SESSIZ = new Set(["snap", "detail", "locs", "species", "items", "reports", "bans", "staff", "logs", "esp", "unspectate"]); // kayda gecmez
+const SESSIZ = new Set(["snap", "detail", "icons", "locs", "species", "items", "spells", "reports", "bans", "staff", "logs", "esp", "unspectate"]); // kayda gecmez
+
+function bicimler() { const l = dene(() => Player.animalForms().map((x) => x.id), []); return l.length ? C.forms.filter((x) => l.includes(x)).concat(l.filter((x) => !C.forms.includes(x)).sort()) : C.forms; }
 
 // yetkisi dusen oyuncunun acik kalan ayricaliklari kapanir
 async function dusur(p) {
@@ -324,14 +409,14 @@ async function dusur(p) {
 }
 async function init(p) {
   const r = await rol(p);
-  send(p, "init", { staff: !!r, role: r, level: seviye(r), perms: r ? C.roles[r].perms : [], keys: C.keys, lang: C.language, lists: r ? { weathers: C.weathers, skins: C.skinEffects, forms: C.forms } : {} });
+  send(p, "init", { staff: !!r, role: r, level: seviye(r), perms: r ? C.roles[r].perms : [], keys: C.keys, lang: C.language, icons: C.icons, lists: r ? { beastIcons: IKON.beasts, weathers: C.weathers, skins: C.skinEffects, forms: bicimler() } : {} });
   return r;
 }
 async function menuAc(p) { const r = await init(p); if (!izinli(r, "view")) return send(p, "toast", { tone: "bad", k: "e_perm" }); send(p, "open", {}); }
 const uyar = (e) => console.warn(TAG + (e && e.message));
 
 const hiz = new Map();
-Events.onClient("aam:hello", (p) => { sesKur(p); init(p).catch(uyar); });
+Events.onClient("aam:hello", (p) => { sesKur(p); buyuYolla(p); init(p).catch(uyar); });
 Events.onClient("aam:menu", (p) => { menuAc(p).catch(uyar); });
 Events.onClient("aam:act", async (p, raw) => {
   let d = raw; try { if (typeof raw === "string") d = JSON.parse(raw); } catch (_) { return; }
@@ -389,10 +474,10 @@ async function tani(p) {
   kaydet();
 }
 Events.on("playerConnected", (p) => { tani(p).catch(uyar); });
-Events.on("loadingFinished", (p) => { hapisKur(p); sesKur(p); });
+Events.on("loadingFinished", (p) => { hapisKur(p); sesKur(p); buyuYolla(p); boyut(p); });
 Events.on("playerDisconnected", (p) => {
   for (const q of hepsi()) if (q.id !== p.id && ot(q).spec === p.id) { izleme(q, null); send(q, "toast", { tone: "warn", k: "e_offline" }); }
-  O.delete(p.id); kopru.delete(p.id); hiz.delete(p.id);
+  O.delete(p.id); kopru.delete(p.id); hiz.delete(p.id); buyuSira.delete(p.id);
 });
 Events.on("playerDied", (p) => { const s = ot(p); if (s.noclip) noclip(p, false); if (s.spec != null) izleme(p, null); });
 
@@ -403,7 +488,8 @@ const zaman = setInterval(() => {
   for (const p of l) {
     const s = ot(p);
     if (s.spec != null) { const t = bul(s.spec); if (t) send(p, "specpos", konum(t)); else izleme(p, null); }
-    if (s.esp && tur % 2 === 0) send(p, "esp", { on: true, l: l.filter((q) => q.id !== p.id && q.virtualWorld === p.virtualWorld && ot(q).spec == null).map((q) => { const v = dene(() => Pvp.getVitals(q.id), null); return Object.assign({ id: q.id, n: ad(q), h: v && v.max ? v.hp / v.max : null }, konum(q)); }) });
+    if (s.esp && tur % 2 === 0) send(p, "esp", { on: true, l: l.filter((q) => q.id !== p.id && q.virtualWorld === p.virtualWorld && !gizliMi(q)).map((q) => { const v = dene(() => Pvp.getVitals(q.id), null); return Object.assign({ id: q.id, n: ad(q), h: v && v.max ? v.hp / v.max : null }, konum(q)); }) });
+    if (tur % 4 === 0 && s.gizlendi) gorunurluk(p); // yeni giren oyuncular ve gorunurlugu acan scriptler
     if (tur % 20 === 0) {
       const m = D.mutes[p.accountId]; if (m && m.until && m.until < Date.now()) { delete D.mutes[p.accountId]; kaydet(); sesKur(p); }
       const j = D.jails[p.accountId]; if (j && j.until < Date.now()) hapisBit(p);
@@ -416,7 +502,7 @@ async function dusurYetkisiz(p) { if (!(await rol(p))) await dusur(p); }
 for (const p of hepsi()) tani(p).catch(uyar);
 Events.on("resourceStop", (n) => {
   if (n && n !== "afk-adminmenu") return; clearInterval(zaman);
-  for (const p of hepsi()) { const s = ot(p); try { if (s.noclip) efekt(p, false); p.release("aam-freeze"); p.release("aam-jail"); s.noclip = s.god = s.gizli = false; s.spec = null; uygula(p); } catch (_) {} }
+  for (const p of hepsi()) { const s = ot(p); try { if (s.noclip) efekt(p, false); p.release("aam-freeze"); p.release("aam-jail"); s.noclip = s.god = s.gizli = s.inis = false; s.spec = null; uygula(p); } catch (_) {} }
   for (const c of cagri.splice(0)) { try { c.e.destroy(); } catch (_) {} }
   hemenKaydet();
 });

@@ -1,6 +1,6 @@
 {
   "name": "afk-adminmenu",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "AFK Workshop",
   "description": "Standalone multi-language admin menu (F6): no-clip, moderation, world control, reports, bans, staff roles, logs",
   "mafiahub": {
@@ -8,7 +8,7 @@
     "serverScripts": ["server/main.js"],
     "clientScripts": ["client/main.js"],
     "files": [
-      "client/main.js", "ui/index.html", "ui/app.js", "ui/style.css", "ui/overlay.html", "ui/Cinzel-Variable.ttf",
+      "client/main.js", "ui/index.html", "ui/app.js", "ui/style.css", "ui/overlay.html", "ui/img/panel.svg", "ui/img/cream.svg", "ui/img/dark.svg", "ui/img/hover.svg", "ui/img/red.svg", "ui/Cinzel-Variable.ttf",
       "ui/lang/en.js", "ui/lang/tr.js", "ui/lang/de.js", "ui/lang/fr.js", "ui/lang/es.js", "ui/lang/ru.js"
     ]
   }

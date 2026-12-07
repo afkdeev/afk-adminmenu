@@ -10,7 +10,7 @@ It runs on its own: no other resource is required.
 **No-clip**
 - Fly through walls in the direction you look, with adjustable speed
 - Your character turns semi-transparent using the game's own Disillusionment effect
-- Hidden from other players and invulnerable while flying (hiding can be turned off)
+- Hidden from every other player and invulnerable while flying, until you have landed (hiding can be turned off)
 - Puts you on the ground when you turn it off, and waits for the ground to load first
 
 **Players**
@@ -18,7 +18,7 @@ It runs on its own: no other resource is required.
 - Heal, revive, private message, fix appearance
 - Freeze, warn, mute, jail, kill, kick, timed or permanent ban
 - God mode, invisibility, slap, ragdoll
-- Size, animal form, body effect, house, max health, damage, broom speed
+- Size (the camera adapts), 60+ animal forms, body effect, house, max health, damage, broom speed
 - Warning history and private staff notes
 - Player markers with name, distance and health, visible through walls
 
@@ -30,12 +30,16 @@ It runs on its own: no other resource is required.
 - Castle decorations, Great Hall food and banners, common rooms, player collision
 - House points
 
+**Spells**
+- Give or take any spell, grouped by type with the game's icons, or all at once
+
 **Creatures and items**
 - Spawn beasts and enemies with amount and size, then remove them all at once
-- Search items and give them to any player
+- All 1846 items the game can put in an inventory, with images, categories and search
+- Give items and spells to yourself or anyone online: type their player ID, pick them from the list, or start from their player page
 
 **Server**
-- Announcements, heal, bring or kick everyone
+- Announcements (info or warning, signed or not), heal, bring or kick everyone
 - Maintenance mode: only staff can join
 - `/report` system: claim, reply, go to the player, close
 - Ban list, and bans for players who already left
@@ -49,16 +53,18 @@ It runs on its own: no other resource is required.
 **Interface**
 - English, Türkçe, Deutsch, Français, Español, Русский. Each player picks their own
 - Global search for players, pages and actions
+- Torn-edge panels, diamond-framed powers and a clickable day curve for the time
 - Accent colour, menu size and background opacity
 
 | | |
 |---|---|
 | ![Overview](docs/home.png) | ![Self](docs/self.png) |
-| ![World](docs/world.png) | |
+| ![World](docs/world.png) | ![Items](docs/items.png) |
+| ![Spells](docs/spells.png) | ![Creatures](docs/creatures.png) |
 
 ## Install
 
-1. Download `afk-adminmenu-1.0.0.zip` from [Releases](../../releases) and extract it into `resources/`. The folder must be named `afk-adminmenu`.
+1. Download `afk-adminmenu-1.1.0.zip` from [Releases](../../releases) and extract it into `resources/`. The folder must be named `afk-adminmenu`.
 2. Start the server and join it, then make yourself owner from the **server console**:
 
        aam owner <player id or accountId>
@@ -85,13 +91,14 @@ It runs on its own: no other resource is required.
 - `roles`: name, level and permissions. Staff can only act on players with a lower level. `*` means everything
 - `noclip`: speed (cm/s), transparency effect, hide from others, land on ground
 - `webhook`: optional Discord webhook. Staff actions and player names are sent there. Empty means off
+- `icons`: address the item, spell and creature images are loaded from. No images are included in this resource. Empty means simple symbols are shown
 - `hmpAdminBridge`: gives roles to existing hmp-admin staff (`admin.ban` becomes owner by default). Set it to `{}` to turn it off
 
 Bans, roles, warnings and notes are in `data/afk-adminmenu-state.json`, the action log in `data/afk-adminmenu-log.jsonl`. Do not share these files.
 
 ## Optional resources
 
-Used when present: hmp-core (character names), hmp-admin (roles), hmp-world, hmp-inventory, hmp-houses.
+Used when present: hmp-core (character names), hmp-admin (roles), hmp-world, hmp-inventory, hmp-houses, hmp-spells (spells are saved per character; without it they are saved per account).
 
 ## For developers
 
