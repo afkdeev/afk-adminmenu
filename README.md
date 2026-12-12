@@ -112,7 +112,7 @@ admin.isNoclip(player);
 
 Mute turns off voice by itself. For text chat, your chat resource must check `admin.isMuted(player)`.
 
-New language: copy `ui/lang/en.js`, translate it, then add it to `package.json` and `ui/index.html`.
+New language: copy `ui/lang/en.js`, translate it, then add it to `package.json` and `ui/index.html`. `node scripts/check.js` tells you about missing texts and files.
 
 The Cinzel font is under the SIL Open Font License (`ui/OFL-Cinzel.txt`).
 

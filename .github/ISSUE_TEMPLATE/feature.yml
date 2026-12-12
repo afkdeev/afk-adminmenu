@@ -1,0 +1,10 @@
+name: Feature request
+description: Something you'd like the menu to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it do, and when would you use it?
+    validations:
+      required: true
