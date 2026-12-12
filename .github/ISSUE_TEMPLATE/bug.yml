@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in the menu doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected and how to make it happen again.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: afk-adminmenu version
+      placeholder: 1.1.1
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: ArcaneMP version
+      placeholder: 1.17.4
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Server console output
+      description: Remove webhook addresses and player IDs first.
+      render: text
